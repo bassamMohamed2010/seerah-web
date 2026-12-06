@@ -1,0 +1,65 @@
+name: deploy-pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download web build
+        run: |
+          set -e
+          ID=1GelycvTE3l0Cpmp4e5PCLwZER35JSo0M
+          curl -sSL -o seerah-web.zip "https://drive.usercontent.google.com/download?id=$ID&export=download&confirm=t" || true
+          if [ "$(head -c 2 seerah-web.zip)" != "PK" ]; then
+            curl -sSL -o seerah-web.zip "https://drive.google.com/uc?export=download&id=$ID"
+          fi
+          ls -l seerah-web.zip
+          head -c 2 seerah-web.zip
+
+      - name: Unpack into repo
+        run: |
+          set -e
+          unzip -o -q seerah-web.zip -d .
+          rm -f seerah-web.zip
+
+      - name: Commit unpacked files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "nothing to commit"
+          else
+            git commit -m "Add web build files"
+            git push
+          fi
+
+      - name: Stage site
+        run: |
+          mkdir -p _site
+          rsync -a --exclude='.git' --exclude='.github' --exclude='_site' --exclude='README.md' --exclude='*.zip' ./ _site/
+          ls _site | head -20
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - id: deployment
+        uses: actions/deploy-pages@v4
